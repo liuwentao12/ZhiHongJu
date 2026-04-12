@@ -1,3 +1,4 @@
+
 {
   "string": [
     {
@@ -11,6 +12,14 @@
     {
       "name": "EntryAbility_label",
       "value": "智鸿居"
+    },
+    {
+      "name": "bluetooth_permission_reason",
+      "value": "用于连接蓝牙设备"
+    },
+    {
+      "name": "location_permission_reason",
+      "value": "用于获取位置信息"
     }
   ]
 }

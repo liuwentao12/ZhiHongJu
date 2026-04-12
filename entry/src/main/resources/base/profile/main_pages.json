@@ -4,6 +4,7 @@
     "pages/Home",
     "pages/AcDetail",
     "pages/Profile",
-    "pages/Debug"
+    "pages/Debug",
+    "pages/AddDevice"
   ]
 }

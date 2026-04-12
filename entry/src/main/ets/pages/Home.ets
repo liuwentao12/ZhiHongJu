@@ -1,132 +1,124 @@
-
 import router from '@ohos.router';
-import promptAction from '@ohos.promptAction';
-import { GatewayCloudService, DeviceData } from '../utils/GatewayCloudService'; // 引入刚才写的云端通信服务
 import { GlobalLogger } from '../utils/GlobalLogger';
-interface ToastOptions {
-  message: string;
-  duration: number;
-}
-
-interface RouterOptions {
-  url: string;
-}
+import { GatewayCloudService } from '../utils/GatewayCloudService';
 
 @Entry
 @Component
-
-
 struct Home {
-  // 设备状态
+  // --- 状态变量保留区 ---
   @State isLightOn: boolean = false;
   @State isCurtainOpen: boolean = false;
   @State isAcOn: boolean = false;
   @State isRobotOn: boolean = false;
   @State isPurifierOn: boolean = true;
-  @State pm25Value: number = 18; // PM2.5 传感器数值
+  @State pm25Value: number = 18;
   @State isDoorLocked: boolean = true;
-  @State doorBattery: number = 82; // 门锁剩余电量
-  // 新增：云端与网关状态变量
-  @State isLoadingData: boolean = true;    // 是否正在从云端拉取数据
-  @State gatewayStatus: string = '连接中...'; // 智能网关的在线状态
+  @State doorBattery: number = 82;
+  @State gatewayStatus: string = '在线 (云端直连)';
 
-  // 生命周期函数：页面即将显示时触发
   aboutToAppear() {
-    // 启动后台心跳！
     GatewayCloudService.startHeartbeat();
-    // 1. 模拟请求云端，获取网关状态
-    GatewayCloudService.checkGatewayStatus().then((status) => {
-      this.gatewayStatus = status === 'ONLINE' ? '在线 (云端直连)' : '离线';
-    });
-    // 2. 模拟拉取网关上报到云端的设备最新数据
-    GatewayCloudService.fetchDeviceDataFromCloud().then((data: DeviceData) => {
-      // 数据拉取成功，更新 UI 状态
-      this.isLightOn = data.light.state;
-      this.isCurtainOpen = data.curtain.state;
-      this.isAcOn = data.ac.state;
-      this.isRobotOn = data.robot.state;
-
-      // 关闭加载动画
-      this.isLoadingData = false;
-      GlobalLogger.info('UI', '用户进入主控台，开始拉取华为云设备影子...');
-    });
-  }
-
-  // 封装一个下发指令的通用函数
-  controlDeviceViaCloud(deviceId: string, value: boolean) {
-    // 调用云端服务下发指令
-    GatewayCloudService.sendCommandToGateway(deviceId, 'SWITCH', value)
-      .then(() => {
-        promptAction.showToast({ message: '指令已通过云端下发至网关', duration: 1500 } as ToastOptions);
-      })
-      .catch(() => {
-        promptAction.showToast({ message: '网络异常，网关响应超时', duration: 2000 } as ToastOptions);
-      });
+    GlobalLogger.info('UI', '用户进入主控台，渲染全场景智能面板...');
   }
 
   build() {
-    Column() {
-      // --- 1. 顶部欢迎和网关状态栏 ---
-      Row() {
-        Column() {
-          Text('欢迎回家，Admin')
-            .fontSize(22).fontWeight(FontWeight.Bold).fontColor('#333333')
+    // 💡 外层包一个 Scroll，防止在小屏幕上内容超出被截断
+    Scroll() {
+      Column() {
 
+        // ==========================================
+        // 1. 顶部极简导航栏
+        // ==========================================
+        Row() {
+          Column() {
+            Text('欢迎回家, Admin').fontSize(24).fontWeight(FontWeight.Bolder).fontColor('#222222')
+            Row() {
+              Circle({ width: 8, height: 8 }).fill('#00B33C').margin({ right: 6 })
+              Text(`网关状态: ${this.gatewayStatus}`).fontSize(12).fontColor('#888888')
+            }.margin({ top: 5 })
+          }.alignItems(HorizontalAlign.Start)
+
+          Blank()
+
+          // 图标化操作区
           Row() {
-            // 绿点表示在线
-            Circle({ width: 8, height: 8 }).fill(this.gatewayStatus.includes('在线') ? '#00B33C' : '#FF5252')
-              .margin({ right: 5 })
-            Text(`智能网关状态: ${this.gatewayStatus}`)
-              .fontSize(14).fontColor('#888888')
-          }.margin({ top: 8 })
+            Text('➕').fontSize(22).margin({ right: 15 }).onClick(() => { router.pushUrl({ url: 'pages/AddDevice' }); })
+            Text('⚙️').fontSize(22).margin({ right: 15 }).onClick(() => { router.pushUrl({ url: 'pages/Profile' }); })
+            Text('🐛').fontSize(22).margin({ right: 15 }).onClick(() => { router.pushUrl({ url: 'pages/Debug' }); })
+            Text('🚪').fontSize(22).onClick(() => { router.back(); })
+          }
         }
-        .alignItems(HorizontalAlign.Start)
-        Button('设置').fontSize(14).backgroundColor('#007DFF').width(60).height(30)
-          .onClick(() => { router.pushUrl({ url: 'pages/Profile' } as RouterOptions); })
-          .margin({ right: 10 })
-        Button('调试').fontSize(14).backgroundColor('#FFA30EF3').width(60).height(30)
-          .onClick(() => { router.pushUrl({ url: 'pages/Debug' } as RouterOptions); })
-          .margin({ right: 10 })
-        Button('退出').fontSize(14).backgroundColor('#FF5252').width(60).height(30)
-          .onClick(() => { router.clear(); router.pushUrl({ url: 'pages/Index' } as RouterOptions); })
-      }
-      .width('100%').padding(20).backgroundColor('#FFFFFF')
-      .shadow({ radius: 10, color: 'rgba(0,0,0,0.05)', offsetY: 5 })
+        .width('100%').padding({ top: 20, left: 20, right: 20, bottom: 10 })
 
-      // --- 2. 核心区：判断是否在加载云端数据 ---
-      if (this.isLoadingData) {
-        // 如果正在加载，显示 Loading 动画
-        Column() {
-          LoadingProgress().width(60).height(60).color('#007DFF')
-          Text('正在通过云端同步网关数据...')
-            .fontSize(16).fontColor('#666666').margin({ top: 15 })
+        // ==========================================
+        // 2. 室内环境数字看板 (解决页面空洞的核心！)
+        // ==========================================
+        Row() {
+          Column() {
+            Text('24.5').fontSize(28).fontWeight(FontWeight.Bold).fontColor('#333333')
+            Text('室内温度(℃)').fontSize(12).fontColor('#888888').margin({ top: 5 })
+          }.layoutWeight(1)
+
+          Divider().vertical(true).height(40).color('#E0E0E0')
+
+          Column() {
+            Text('45.0').fontSize(28).fontWeight(FontWeight.Bold).fontColor('#333333')
+            Text('室内湿度(%)').fontSize(12).fontColor('#888888').margin({ top: 5 })
+          }.layoutWeight(1)
+
+          Divider().vertical(true).height(40).color('#E0E0E0')
+
+          Column() {
+            Text('18').fontSize(28).fontWeight(FontWeight.Bold).fontColor('#00B33C')
+            Text('PM2.5 (优)').fontSize(12).fontColor('#888888').margin({ top: 5 })
+          }.layoutWeight(1)
         }
-        .width('100%').layoutWeight(1).justifyContent(FlexAlign.Center)
-      } else {
-        // 数据加载完毕，显示设备网格
+        .width('90%').padding(20).margin({ top: 10 })
+        .backgroundColor('#FFFFFF').borderRadius(16)
+        .shadow({ radius: 20, color: 'rgba(0,0,0,0.03)', offsetY: 8 })
+
+        // ==========================================
+        // 3. 快捷情景模式
+        // ==========================================
+        Column() {
+          Text('快捷场景').fontSize(16).fontWeight(FontWeight.Bold).width('100%').margin({ bottom: 15 })
+          Row() {
+            this.SceneButton('🏡', '回家', '#E6F2FF')
+            this.SceneButton('🚶', '离家', '#FFF0E6')
+            this.SceneButton('🌙', '睡眠', '#F3E5F5')
+            this.SceneButton('🎬', '观影', '#E8F5E9')
+          }.width('100%').justifyContent(FlexAlign.SpaceBetween)
+        }.width('90%').margin({ top: 25 })
+
+        // ==========================================
+        // 4. 智能设备网格卡片
+        // ==========================================
+        Text('我的设备').fontSize(16).fontWeight(FontWeight.Bold).width('90%').margin({ top: 30, bottom: 10 })
+
         Grid() {
-          // 【设备 1：智能台灯】(常规开关型)
+          // 【智能台灯】
           GridItem() {
             Column() {
               Row() {
-                Text('智能台灯').fontSize(16).fontWeight(FontWeight.Bold)
+                Text('💡').fontSize(24) // 加入视觉大图标
                 Blank()
                 Toggle({ type: ToggleType.Switch, isOn: this.isLightOn })
                   .onChange((isOn: boolean) => {
                     this.isLightOn = isOn;
                     GlobalLogger.info('Device', `下发指令: 智能台灯 -> ${isOn ? 'ON' : 'OFF'}`);
                   })
-              }.width('100%')
-              Text(this.isLightOn ? '状态：已开启' : '状态：已关闭')
-                .fontSize(13).fontColor(this.isLightOn ? '#007DFF' : '#888888').margin({ top: 15 }).alignSelf(ItemAlign.Start)
-            }.width('100%').padding(15).backgroundColor('#FFFFFF').borderRadius(12)
+              }.width('100%').alignItems(VerticalAlign.Center)
+              Text('智能台灯').fontSize(15).fontWeight(FontWeight.Bold).margin({ top: 15 }).alignSelf(ItemAlign.Start)
+              Text(this.isLightOn ? '已开启' : '已关闭').fontSize(12).fontColor(this.isLightOn ? '#007DFF' : '#888888').margin({ top: 5 }).alignSelf(ItemAlign.Start)
+            }
+            .width('100%').padding(15).backgroundColor(this.isLightOn ? '#F0F8FF' : '#FFFFFF').borderRadius(16) // 开启时背景微亮
           }
 
-          // 【设备 2：智能窗帘】(常规开关型)
+          // 【智能窗帘】
           GridItem() {
             Column() {
               Row() {
-                Text('智能窗帘').fontSize(16).fontWeight(FontWeight.Bold)
+                Text('🪟').fontSize(24)
                 Blank()
                 Toggle({ type: ToggleType.Switch, isOn: this.isCurtainOpen })
                   .onChange((isOn: boolean) => {
@@ -134,111 +126,97 @@ struct Home {
                     GlobalLogger.info('Device', `下发指令: 智能窗帘 -> ${isOn ? 'OPEN' : 'CLOSE'}`);
                   })
               }.width('100%')
-              Text(this.isCurtainOpen ? '状态：已拉开' : '状态：已闭合')
-                .fontSize(13).fontColor(this.isCurtainOpen ? '#007DFF' : '#888888').margin({ top: 15 }).alignSelf(ItemAlign.Start)
-            }.width('100%').padding(15).backgroundColor('#FFFFFF').borderRadius(12)
+              Text('智能窗帘').fontSize(15).fontWeight(FontWeight.Bold).margin({ top: 15 }).alignSelf(ItemAlign.Start)
+              Text(this.isCurtainOpen ? '已拉开' : '已闭合').fontSize(12).fontColor(this.isCurtainOpen ? '#007DFF' : '#888888').margin({ top: 5 }).alignSelf(ItemAlign.Start)
+            }.width('100%').padding(15).backgroundColor(this.isCurtainOpen ? '#F0F8FF' : '#FFFFFF').borderRadius(16)
           }
 
-          // 【设备 3：智能空调】(极简入口型 - 引导去详情页)
+          // 【智能空调】
           GridItem() {
             Column() {
               Row() {
-                Text('智能空调').fontSize(16).fontWeight(FontWeight.Bold)
+                Text('❄️').fontSize(24)
                 Blank()
-                Text('详情 >').fontSize(14).fontColor('#007DFF') // 换成文字引导，避免跟开关搞混
+                Text('控制 >').fontSize(13).fontColor('#007DFF').padding({top:5, bottom:5, left:10, right:10}).backgroundColor('#E6F2FF').borderRadius(12)
               }.width('100%')
-
-              Text('运行中 · 制冷 24°C')
-                .fontSize(13).fontColor('#007DFF').margin({ top: 15 }).alignSelf(ItemAlign.Start)
+              Text('智能空调').fontSize(15).fontWeight(FontWeight.Bold).margin({ top: 15 }).alignSelf(ItemAlign.Start)
+              Text('制冷 24°C').fontSize(12).fontColor('#007DFF').margin({ top: 5 }).alignSelf(ItemAlign.Start)
             }
-            .width('100%').padding(15).backgroundColor('#FFFFFF').borderRadius(12)
-            .onClick(() => {
-              GlobalLogger.info('UI', '用户点击智能空调，路由跳转至高级控制面板');
-              router.pushUrl({ url: 'pages/AcDetail' });
-            })
+            .width('100%').padding(15).backgroundColor('#FFFFFF').borderRadius(16)
+            .onClick(() => { router.pushUrl({ url: 'pages/AcDetail' }); })
           }
 
-          // 【设备 4：空气净化器】(数据驱动型 - 实时展示 PM2.5 并改变颜色)
+          // 【空气净化器】
           GridItem() {
             Column() {
               Row() {
-                Text('空气净化器').fontSize(16).fontWeight(FontWeight.Bold)
+                Text('🍃').fontSize(24)
                 Blank()
-                Toggle({ type: ToggleType.Switch, isOn: this.isPurifierOn })
-                  .onChange((isOn: boolean) => {
-                    this.isPurifierOn = isOn;
-                    GlobalLogger.info('Device', `空气净化器 -> ${isOn ? 'ON' : 'OFF'}`);
-                  })
+                Toggle({ type: ToggleType.Switch, isOn: this.isPurifierOn }).onChange((isOn: boolean) => { this.isPurifierOn = isOn; })
               }.width('100%')
-
-              // 模拟动态数值展示
+              Text('空气净化器').fontSize(15).fontWeight(FontWeight.Bold).margin({ top: 15 }).alignSelf(ItemAlign.Start)
               Row() {
-                Text('PM2.5: ').fontSize(12).fontColor('#888888')
-                Text(this.isPurifierOn ? `${this.pm25Value}` : '--')
-                  .fontSize(18).fontWeight(FontWeight.Bolder)
-                  .fontColor(this.isPurifierOn ? '#00B33C' : '#CCCCCC') // 绿色代表空气好
-                Text(' 优').fontSize(12).fontColor(this.isPurifierOn ? '#00B33C' : '#CCCCCC').margin({ left: 5 })
-              }.margin({ top: 10 }).alignSelf(ItemAlign.Start)
-            }.width('100%').padding(15).backgroundColor('#FFFFFF').borderRadius(12)
+                Text(`PM2.5: ${this.isPurifierOn ? this.pm25Value : '--'}`).fontSize(12).fontColor(this.isPurifierOn ? '#00B33C' : '#888888')
+              }.margin({ top: 5 }).alignSelf(ItemAlign.Start)
+            }.width('100%').padding(15).backgroundColor(this.isPurifierOn ? '#F2FFF5' : '#FFFFFF').borderRadius(16)
           }
 
-          // 【设备 5：智能门锁】(动作安防型 - 无开关，只有电量和点按开锁按钮)
+          // 【智能门锁】
           GridItem() {
             Column() {
               Row() {
-                Text('智能门锁').fontSize(16).fontWeight(FontWeight.Bold)
+                Text('🚪').fontSize(24)
                 Blank()
-                // 独有的电池电量显示
                 Text(`🔋 ${this.doorBattery}%`).fontSize(12).fontColor('#4CAF50')
               }.width('100%')
-
-              // 独有的交互：不给 Toggle，给一个防误触的点按按钮
-              Button(this.isDoorLocked ? '🔒 点击开锁' : '🔓 已解锁')
-                .width('100%').height(30).margin({ top: 10 })
-                .fontSize(13)
-                .backgroundColor(this.isDoorLocked ? '#F5F5F5' : '#E6FFEA')
-                .fontColor(this.isDoorLocked ? '#333333' : '#00B33C')
+              Text('入户门锁').fontSize(15).fontWeight(FontWeight.Bold).margin({ top: 15 }).alignSelf(ItemAlign.Start)
+              Button(this.isDoorLocked ? '🔒 闭锁' : '🔓 已解')
+                .width('100%').height(28).margin({ top: 10 }).fontSize(12)
+                .backgroundColor(this.isDoorLocked ? '#F5F5F5' : '#FFEBEE')
+                .fontColor(this.isDoorLocked ? '#333333' : '#FF5252')
                 .onClick(() => {
                   if (this.isDoorLocked) {
                     this.isDoorLocked = false;
-                    GlobalLogger.warn('Security', '安全警报：智能门锁被远程下发解锁指令！');
-
-                    // 模拟门锁开门后，5秒自动落锁的真实物理逻辑！
-                    setTimeout(() => {
-                      this.isDoorLocked = true;
-                      GlobalLogger.info('Security', '智能门锁已自动执行超时物理落锁。');
-                    }, 5000);
+                    setTimeout(() => { this.isDoorLocked = true; }, 5000);
                   }
                 })
-            }.width('100%').padding(15).backgroundColor('#FFFFFF').borderRadius(12)
+            }.width('100%').padding(15).backgroundColor('#FFFFFF').borderRadius(16)
           }
 
-          // 【设备 6：扫地机器人】(常规开关型)
+          // 【扫地机器人】
           GridItem() {
             Column() {
               Row() {
-                Text('扫地机器人').fontSize(16).fontWeight(FontWeight.Bold)
+                Text('🤖').fontSize(24)
                 Blank()
-                Toggle({ type: ToggleType.Switch, isOn: this.isRobotOn })
-                  .onChange((isOn: boolean) => {
-                    this.isRobotOn = isOn;
-                    GlobalLogger.info('Device', `扫地机器人 -> ${isOn ? '开始清扫' : '回充'}`);
-                  })
+                Toggle({ type: ToggleType.Switch, isOn: this.isRobotOn }).onChange((isOn: boolean) => { this.isRobotOn = isOn; })
               }.width('100%')
-              Text(this.isRobotOn ? '状态：全屋清扫中...' : '状态：待机充电中')
-                .fontSize(13).fontColor(this.isRobotOn ? '#007DFF' : '#888888').margin({ top: 15 }).alignSelf(ItemAlign.Start)
-            }.width('100%').padding(15).backgroundColor('#FFFFFF').borderRadius(12)
+              Text('扫地机器人').fontSize(15).fontWeight(FontWeight.Bold).margin({ top: 15 }).alignSelf(ItemAlign.Start)
+              Text(this.isRobotOn ? '清扫中...' : '待机充电').fontSize(12).fontColor(this.isRobotOn ? '#007DFF' : '#888888').margin({ top: 5 }).alignSelf(ItemAlign.Start)
+            }.width('100%').padding(15).backgroundColor(this.isRobotOn ? '#F0F8FF' : '#FFFFFF').borderRadius(16)
           }
-
         }
-        .columnsTemplate('1fr 1fr') // 保持两列网格
-        .columnsGap(15)
-        .rowsGap(15)
-        .padding(20)
-        .width('100%')
-        .layoutWeight(1)
+        .columnsTemplate('1fr 1fr')
+        .columnsGap(15).rowsGap(15)
+        .width('90%')
+
+        Blank().height(40) // 底部留白，防止紧贴屏幕边缘
       }
+      .width('100%')
     }
-    .width('100%').height('100%').backgroundColor('#F5F7F9')
+    .width('100%')
+    .height('100%')
+    .backgroundColor('#F5F7F9')
+  }
+
+  // 封装快捷场景的按钮组件
+  @Builder SceneButton(icon: string, text: string, bgColor: string) {
+    Column() {
+      Row() { Text(icon).fontSize(20) }
+      .width(50).height(50).borderRadius(25).backgroundColor(bgColor).justifyContent(FlexAlign.Center)
+      Text(text).fontSize(12).fontColor('#333333').margin({ top: 8 })
+    }.onClick(() => {
+      GlobalLogger.info('Scene', `执行快捷场景: 一键【${text}】模式`);
+    })
   }
 }
