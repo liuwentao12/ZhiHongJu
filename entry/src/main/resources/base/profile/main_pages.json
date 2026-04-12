@@ -1,5 +1,9 @@
 {
   "src": [
-    "pages/Index"
+    "pages/Index",
+    "pages/Home",
+    "pages/AcDetail",
+    "pages/Profile",
+    "pages/Debug"
   ]
 }
